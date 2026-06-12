@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuestStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model User {
+  id             String              @id @default(cuid())
+  email          String              @unique
+  name           String
+  passwordHash   String
+  role           UserRole            @default(USER)
+  avatarUrl      String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  questStatuses  UserQuest[]
+  questProgress  UserQuestProgress[]
+  resetTokens    PasswordResetToken[]
+
+  @@map("users")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model Game {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  coverImage  String
+  genre       String
+  releaseDate DateTime
+  quests      Quest[]
+  npcs        Npc[]
+
+  @@map("games")
+}
+
+model Quest {
+  id                String              @id @default(cuid())
+  gameId            String
+  title             String
+  shortDescription  String
+  fullDescription   String
+  levelRequirement  Int
+  rewards           String[]
+  context           String
+  purpose           String?
+  notes             String?
+  requiredAmount    Int?
+  progressUnit      String?
+  draft             Boolean             @default(false)
+  giverNpcId        String?
+  finisherNpcId     String?
+  game              Game                @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  giverNpc          Npc?                @relation("QuestGiver", fields: [giverNpcId], references: [id])
+  finisherNpc       Npc?                @relation("QuestFinisher", fields: [finisherNpcId], references: [id])
+  prerequisites     QuestPrerequisite[] @relation("QuestRequires")
+  requiredBy        QuestPrerequisite[] @relation("QuestRequiredBy")
+  chainPrevious     QuestChain[]        @relation("PreviousQuest")
+  chainNext         QuestChain[]        @relation("NextQuest")
+  userStatuses      UserQuest[]
+  userProgress      UserQuestProgress[]
+  objectives        QuestObjective[]
+
+  @@unique([gameId, title])
+  @@map("quests")
+}
+
+model QuestObjective {
+  id        String @id @default(cuid())
+  questId   String
+  position  Int
+  text      String
+  quest     Quest  @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@index([questId, position])
+  @@map("quest_objectives")
+}
+
+model Npc {
+  id              String  @id @default(cuid())
+  gameId          String
+  name            String
+  description     String
+  image           String
+  mapName         String
+  coordinatesX    Float
+  coordinatesY    Float
+  game            Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  startsQuests    Quest[] @relation("QuestGiver")
+  finishesQuests  Quest[] @relation("QuestFinisher")
+
+  @@index([gameId, name])
+  @@index([mapName])
+  @@map("npcs")
+}
+
+model QuestPrerequisite {
+  questId        String
+  prerequisiteId String
+  quest          Quest @relation("QuestRequires", fields: [questId], references: [id], onDelete: Cascade)
+  prerequisite   Quest @relation("QuestRequiredBy", fields: [prerequisiteId], references: [id], onDelete: Cascade)
+
+  @@id([questId, prerequisiteId])
+  @@map("quest_prerequisites")
+}
+
+model QuestChain {
+  previousQuestId String
+  nextQuestId     String
+  previousQuest   Quest @relation("PreviousQuest", fields: [previousQuestId], references: [id], onDelete: Cascade)
+  nextQuest       Quest @relation("NextQuest", fields: [nextQuestId], references: [id], onDelete: Cascade)
+
+  @@id([previousQuestId, nextQuestId])
+  @@map("quest_chains")
+}
+
+model UserQuest {
+  userId      String
+  questId     String
+  status      QuestStatus @default(NOT_STARTED)
+  completedAt DateTime?
+  updatedAt   DateTime    @updatedAt
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest       Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@id([userId, questId])
+  @@map("user_quests")
+}
+
+model UserQuestProgress {
+  userId    String
+  questId   String
+  required  Int
+  done      Int
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest     Quest    @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@id([userId, questId])
+  @@map("user_quest_progress")
+}
